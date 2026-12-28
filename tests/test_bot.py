@@ -42,19 +42,19 @@ class QtyTests(unittest.TestCase):
 class PairTargetTests(unittest.TestCase):
     def test_positive_funding_builds_full_weight(self):
         self.assertAlmostEqual(bot.pair_target("BTC", 100000.0, 0.0000125),
-                               18000.0)
+                               22000.0)
         self.assertAlmostEqual(bot.pair_target("SOL", 100000.0, 0.0),
-                               10000.0)
+                               12000.0)
 
     def test_negative_funding_builds_nothing(self):
         self.assertEqual(bot.pair_target("ETH", 100000.0, -0.00001), 0.0)
 
-    def test_weights_sum_under_half_equity(self):
-        self.assertLess(sum(bot.PAIR_WEIGHT.values()), 0.5)
+    def test_weights_sum_to_half_equity(self):
+        self.assertAlmostEqual(sum(bot.PAIR_WEIGHT.values()), 0.5)
 
     def test_eth_weight_and_unwind_threshold(self):
         self.assertAlmostEqual(bot.pair_target("ETH", 100000.0, 0.0001),
-                               14000.0)
+                               16000.0)
         self.assertLess(bot.FUNDING_UNWIND, bot.FUNDING_BUILD_MIN)
 
 

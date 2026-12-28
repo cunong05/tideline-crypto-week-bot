@@ -25,9 +25,9 @@ needs the carry to stay positive on average.
 
 Rules that keep the shape clean:
 
-- Pair notionals: BTC 18%, ETH 14%, SOL 10% of equity per leg
-  (42% spot long, 42% perp short, ~58% cash). Effective leverage is
-  under 0.5x, so liquidation is structurally out of reach.
+- Pair notionals: BTC 22%, ETH 16%, SOL 12% of equity per leg
+  (50% spot long, 50% perp short, ~50% cash). Effective leverage is
+  about 0.5x, so liquidation is structurally out of reach.
 - Funding gate: a pair is only built while that coin's hourly
   funding (Hyperliquid asset contexts) is >= 0. If funding turns
   deeply negative (< -0.008%/hour) the pair is unwound, because
@@ -40,15 +40,21 @@ Rules that keep the shape clean:
   spot actually held; a perp order never crosses through zero.
 - Rebalance: as prices move, leg notionals drift apart; the same
   furthest-from-target rule trims the drift back toward matched
-  notionals whenever a leg is more than $600 from target.
+  notionals whenever a leg is more than $1,800 from target -- a
+  wide band, because every rebalance pays venue fees.
 - Brakes: a 0.4% drawdown inside a UTC day flattens the book until
   the next day; equity 1% under the $100,000 start flattens and
   halts for the rest of the race. These should never trigger on a
   hedged book; they exist so a venue or feed surprise cannot turn
   into a variance event.
-- End of race: everything is flattened starting 60 minutes before
-  the 2027-01-04T21:54:00Z deadline so the final partial split
-  closes in cash.
+- End of race: the hedged pairs are held through the
+  2027-01-04T21:54:00Z deadline instead of flattened. The rules
+  score marked equity and require no flatten, and unwinding would
+  pay a second round of venue fees (measured on the live account:
+  about 10 bps on spot, 4.5 bps on perps) that would eat most of a
+  week of floor-rate funding. The bot simply stops placing new
+  orders 30 minutes before the deadline; the brakes above can
+  still flatten at any time.
 
 Every race order is tagged ``mf1.<commit8>.<n>``. The bot refuses
 to order until its state file carries the real submitted commit
@@ -83,13 +89,13 @@ from pathlib import Path
 API_BASE = "https://api.predicted.gg"
 HL_INFO_URL = "https://api.hyperliquid.xyz/info"
 RACE_END = "2027-01-04T21:54:00Z"
-FLATTEN_LEAD_SEC = 60 * 60
+END_HOLD_LEAD_SEC = 30 * 60  # stop new orders this long before the end
 
 COINS = ("BTC", "ETH", "SOL")
 SPOT_SYMBOL = {coin: f"{coin}-USD" for coin in COINS}
 PERP_SYMBOL = {coin: f"{coin}-PERP.HYPERLIQUID" for coin in COINS}
 # Per-leg pair notional as a fraction of equity, per coin.
-PAIR_WEIGHT = {"BTC": 0.18, "ETH": 0.14, "SOL": 0.10}
+PAIR_WEIGHT = {"BTC": 0.22, "ETH": 0.16, "SOL": 0.12}
 # Venue quantity steps mirror Hyperliquid szDecimals; a finer
 # quantity is refused outright. Spot minimums are coarser than
 # these steps for our tranche sizes, so one table serves both legs.
@@ -97,7 +103,7 @@ QTY_DECIMALS = {"BTC": 5, "ETH": 4, "SOL": 2}
 
 START_EQUITY = 100000.0
 TRANCHE_FRAC = 0.03       # one order moves at most this much equity
-MIN_TRADE_USD = 600.0     # ignore leg deltas smaller than this
+MIN_TRADE_USD = 1800.0    # ignore leg deltas smaller than this (fee churn)
 ORDER_GAP_SEC = 150       # minimum spacing between race orders
 FLATTEN_GAP_SEC = 60      # spacing while flattening / braking
 MAX_ORDERS_TOTAL = 400
@@ -398,7 +404,7 @@ class Tideline:
             self.log(f"order budget reached ({counter}); holding")
             return True
 
-        flattening = now >= race_end - FLATTEN_LEAD_SEC
+        end_hold = now >= race_end - END_HOLD_LEAD_SEC
         day_start = float(state.get("day_start_equity") or START_EQUITY)
         if equity < day_start * (1.0 - DAY_BRAKE):
             if not state.get("day_halted"):
@@ -410,8 +416,11 @@ class Tideline:
             state["halted"] = True
             self.save_state(state)
 
-        must_flat = flattening or state.get("halted") or \
-            state.get("day_halted")
+        must_flat = state.get("halted") or state.get("day_halted")
+        if end_hold and not must_flat:
+            # Hold the hedged pairs through the deadline; see the
+            # module docstring for the fee arithmetic.
+            return True
         gap = now - float(state.get("last_order_at", 0))
         if gap < (FLATTEN_GAP_SEC if must_flat else ORDER_GAP_SEC):
             return True

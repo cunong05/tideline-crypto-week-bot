@@ -23,9 +23,9 @@ variance control as the strategy.
   `asset_class: "crypto"`. Price moves cancel between the legs;
   what remains is perpetual funding, which longs pay to shorts
   whenever hourly funding is positive.
-- Sizing: pair notionals of 18% / 14% / 10% of equity per leg for
-  BTC / ETH / SOL, so about 42% spot long, 42% perp short and 58%
-  cash. Effective leverage stays under 0.5x and liquidation is
+- Sizing: pair notionals of 22% / 16% / 12% of equity per leg for
+  BTC / ETH / SOL, so about 50% spot long, 50% perp short and 50%
+  cash. Effective leverage stays around 0.5x and liquidation is
   structurally out of reach.
 - Funding gate: a pair is built only while that coin's hourly
   funding (Hyperliquid asset contexts) is non-negative. Deeply
@@ -42,21 +42,29 @@ variance control as the strategy.
   next UTC day; equity 1% under the $100,000 start flattens and
   halts. On a hedged book these should never trigger; they exist
   so a venue or feed surprise cannot become a variance event.
-- End of race: everything flattens starting 60 minutes before the
-  deadline, so the final partial split closes in cash.
+- End of race: the hedged pairs are held through the deadline
+  instead of flattened. The rules score marked equity and require
+  no flatten, and unwinding would pay a second round of venue
+  fees (measured live: about 10 bps on spot, 4.5 bps on perps)
+  that would eat most of a week of floor-rate funding. New orders
+  stop 30 minutes before the deadline; the brakes can still
+  flatten at any time.
 
 ## Why carry, why this size
 
 MPPM at gamma=10 annualizes daily splits with a variance penalty
 of roughly five times the mean term, so a steady +0.01% day beats
 a coin-flip between +1% and -1% days by a wide margin. Funding at
-its common floor of +0.00125%/hour on a 42% short book is about
-+0.013% of equity per day, every day, with directional variance
-near zero because the spot leg hedges the perp leg. Sizing larger
-would scale the carry but also the basis wobble between spot and
-perp marks and the cash locked in spot; 42% per side keeps both
-small against the daily-split variance penalty while still
-compounding a clearly positive drift over seven days. The tranche
+its common floor of +0.00125%/hour on a 50% short book is about
++0.015% of equity per day, every day, with directional variance
+near zero because the spot leg hedges the perp leg. Against that,
+building the pairs costs about 14.5 bps of pair notional in venue
+fees once, which is why the book is held through the deadline
+rather than unwound and why rebalancing uses a wide $1,800 band.
+Sizing larger would scale the carry but also the basis wobble
+between spot and perp marks and the cash locked in spot; 50% per
+side keeps both small against the daily-split variance penalty
+while still compounding a positive drift over seven days. The tranche
 cadence also keeps the fill count comfortably above the 10-fill
 gate, with every race order tagged `mf1.<commit8>.<n>`.
 
