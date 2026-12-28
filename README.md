@@ -81,6 +81,8 @@ gate, with every race order tagged `mf1.<commit8>.<n>`.
   `mf1:<base32>` nonce and writes `PREDICTED.json`.
 - `PREDICTED.json` — handle, bind order and signed receipt linking
   this entry to the fresh predicted.gg agent.
+- `.makefun/owner.json` — owner claim file naming the make.fun
+  account wallet that owns this repository entry.
 - `tests/` — unit tests for the tag, quantity, funding-gate and
   nonce logic. Run with `python3 -m unittest discover -s tests`.
 
