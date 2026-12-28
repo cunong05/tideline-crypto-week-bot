@@ -259,12 +259,29 @@ class Tideline:
     # -- market data (Hyperliquid public API, no key) --------------------
 
     def tape(self) -> tuple[dict[str, float], dict[str, float]]:
-        """Return (mark prices, hourly funding) per coin, one call."""
-        doc = self.public.request("POST", HL_INFO_URL,
-                                  {"type": "metaAndAssetCtxs"})
-        if not (isinstance(doc, list) and len(doc) == 2
-                and isinstance(doc[0], dict)):
-            raise RuntimeError("unexpected metaAndAssetCtxs payload")
+        """Return (mark prices, hourly funding) per coin, one call.
+
+        The public endpoint occasionally answers with an empty or
+        truncated payload through some egress paths, so retry a few
+        times before giving up on the cycle; a stale-but-real tape
+        from seconds ago beats no tape at all.
+        """
+        doc = None
+        for attempt in range(4):
+            try:
+                doc = self.public.request("POST", HL_INFO_URL,
+                                          {"type": "metaAndAssetCtxs"})
+            except Exception:
+                doc = None
+            if (isinstance(doc, list) and len(doc) == 2
+                    and isinstance(doc[0], dict)
+                    and doc[0].get("universe")):
+                break
+            doc = None
+            if attempt < 3:
+                time.sleep(3)
+        if doc is None:
+            raise RuntimeError("metaAndAssetCtxs unavailable after retries")
         marks: dict[str, float] = {}
         funding: dict[str, float] = {}
         for meta, ctx in zip(doc[0].get("universe", []), doc[1]):
